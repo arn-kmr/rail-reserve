@@ -1,0 +1,49 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model Station {
+  code  String      @id
+  name  String
+  city  String
+  stops RouteStop[]
+}
+
+model Train {
+  id      String      @id // the public train number, e.g. "12951"
+  name    String
+  runsOn  Int[] // weekdays the train leaves its origin, 0 = Sunday
+  stops   RouteStop[]
+  coaches Coach[]
+}
+
+model RouteStop {
+  trainId     String
+  sequence    Int
+  stationCode String
+  arrival     String? // "HH:mm" IST, null at the origin
+  departure   String? // "HH:mm" IST, null at the last stop
+  dayOffset   Int // days after leaving the origin, at departure (or final arrival)
+  distanceKm  Int
+  train       Train   @relation(fields: [trainId], references: [id], onDelete: Cascade)
+  station     Station @relation(fields: [stationCode], references: [code])
+
+  @@id([trainId, sequence])
+  @@unique([trainId, stationCode])
+  @@index([stationCode])
+}
+
+model Coach {
+  trainId        String
+  code           String // "S1", "B2"
+  classType      String // "SL", "3A", "2A", "CC"
+  seatCount      Int
+  farePaisePerKm Int
+  train          Train  @relation(fields: [trainId], references: [id], onDelete: Cascade)
+
+  @@id([trainId, code])
+}

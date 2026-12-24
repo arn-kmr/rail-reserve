@@ -1,0 +1,77 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum BookingStatus {
+  PENDING // seats held in Redis, waiting for payment
+  CONFIRMED // paid, seats sold
+  FAILED // payment failed
+  EXPIRED // not paid in time
+  REJECTED // paid, but the seats could not be sold; money is refunded
+  CANCELLED // cancelled by the user
+}
+
+model Booking {
+  id          String        @id @default(uuid())
+  userId      String
+  status      BookingStatus @default(PENDING)
+  pnr         String?       @unique
+  trainId     String
+  trainName   String
+  runDate     DateTime      @db.Date // day the train left its origin
+  fromStation String
+  toStation   String
+  fromSeq     Int
+  toSeq       Int
+  departureAt DateTime
+  amountPaise Int
+  paymentId   String?
+  expiresAt   DateTime
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+  seats       BookingSeat[]
+
+  @@index([userId, createdAt])
+  @@index([trainId, runDate, status])
+  @@index([status, expiresAt])
+}
+
+model BookingSeat {
+  bookingId     String
+  seat          String // "B1-23"
+  classType     String
+  farePaise     Int
+  passengerName String
+  passengerAge  Int
+  booking       Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+
+  @@id([bookingId, seat])
+}
+
+// One row per sold seat per stretch of track between two neighbouring stops
+// (segment 0 = stop 0 -> stop 1). The primary key is what makes selling the
+// same seat twice impossible, whatever happens to Redis.
+model SoldSegment {
+  trainId   String
+  runDate   DateTime @db.Date
+  seat      String
+  segment   Int
+  bookingId String
+
+  @@id([trainId, runDate, seat, segment])
+  @@index([bookingId])
+}
+
+model OutboxEvent {
+  id        String    @id @default(uuid())
+  type      String
+  payload   Json
+  createdAt DateTime  @default(now())
+  sentAt    DateTime?
+
+  @@index([sentAt, createdAt])
+}

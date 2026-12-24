@@ -1,0 +1,49 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum PaymentStatus {
+  PROCESSING
+  SUCCEEDED
+  FAILED
+  REFUNDED
+}
+
+model Payment {
+  id             String        @id @default(uuid())
+  userId         String
+  bookingId      String        @unique // at most one payment per booking, ever
+  idempotencyKey String
+  amountPaise    Int
+  cardToken      String
+  status         PaymentStatus @default(PROCESSING)
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  @@unique([userId, idempotencyKey])
+  @@index([status, createdAt])
+}
+
+// The mock payment provider's own books. A real provider (Razorpay, Stripe)
+// keeps these on its side; only services/mockProvider.js touches this table.
+model ProviderCharge {
+  reference   String    @id
+  amountPaise Int
+  succeeded   Boolean
+  createdAt   DateTime  @default(now())
+  refundedAt  DateTime?
+}
+
+model OutboxEvent {
+  id        String    @id @default(uuid())
+  type      String
+  payload   Json
+  createdAt DateTime  @default(now())
+  sentAt    DateTime?
+
+  @@index([sentAt, createdAt])
+}
