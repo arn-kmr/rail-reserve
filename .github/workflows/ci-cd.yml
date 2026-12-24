@@ -1,0 +1,88 @@
+name: CI/CD
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch: # adds a "Run workflow" button on GitHub
+
+# The least access needed; jobs ask for more themselves.
+permissions:
+  contents: read
+
+jobs:
+  # CI: start the whole system and run every end-to-end test against it.
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: tests/package-lock.json
+
+      # The example values are fine here: this system is deleted afterwards.
+      - name: Create .env
+        run: cp .env.example .env
+
+      - name: Start all services
+        run: docker compose up -d --build --wait --wait-timeout 180
+
+      - name: Install test dependencies
+        run: npm ci
+        working-directory: tests
+
+      - name: Run tests
+        run: npm test
+        working-directory: tests
+        env:
+          # GitHub's machines are small. Run the 500 and 1000 user tests locally.
+          CONCURRENCY: 200
+
+      - name: Show service logs
+        if: failure()
+        run: docker compose ps -a && docker compose logs --tail 200
+
+  # CD: only for main, and only when the tests passed, publish one Docker image
+  # per service to GitHub Container Registry, ready for a server to pull.
+  publish:
+    needs: test
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      matrix:
+        service:
+          - api_gateway
+          - user_services
+          - search_services
+          - booking_services
+          - payment_services
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: docker/setup-buildx-action@v4
+
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          # Created by GitHub for this run; no secret to set up.
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: docker/build-push-action@v7
+        with:
+          context: ./${{ matrix.service }}
+          push: true
+          # The commit id tag makes it possible to go back to any version.
+          tags: |
+            ghcr.io/${{ github.repository }}/${{ matrix.service }}:latest
+            ghcr.io/${{ github.repository }}/${{ matrix.service }}:${{ github.sha }}
+          cache-from: type=gha,scope=${{ matrix.service }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.service }}

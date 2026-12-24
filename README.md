@@ -1,5 +1,7 @@
 # RailReserve
 
+[![CI/CD](https://github.com/arn-kmr/rail-reserve/actions/workflows/ci-cd.yml/badge.svg)](https://github.com/arn-kmr/rail-reserve/actions/workflows/ci-cd.yml)
+
 A train ticket booking backend: four Express.js microservices behind an API
 gateway. Its main job is to never sell the same seat twice, even when hundreds
 of people try to book it at the same moment.
@@ -155,12 +157,55 @@ Protected routes need `Authorization: Bearer <accessToken>`.
 Amounts are in paise. `date` is the day the passenger boards. The timetable is
 demo data, not the official one.
 
+## CI/CD
+
+Every push and pull request runs `.github/workflows/ci-cd.yml`:
+
+1. **Test:** starts all eight containers and runs the end-to-end tests.
+2. **Publish:** on `main`, if the tests pass, builds one Docker image per service
+   and pushes it to GitHub Container Registry, tagged `latest` and with the
+   commit id.
+
 ## Known limits
 
 - Payments are simulated; no real provider is connected.
 - Search results can be up to 10 seconds old. Booking always checks live state.
 - All services share one HS256 secret. With separate teams, RS256 would be
   better: only the user service could then create tokens.
+
+## Future improvements
+
+**Next steps**
+
+- [ ] Deploy to a live server with HTTPS
+- [x] Run the tests automatically on every push (GitHub Actions)
+- [ ] Deploy automatically after the tests pass
+- [ ] Limit unpaid seat holds per user, so nobody can block many seats
+- [ ] API documentation with Swagger / OpenAPI
+- [ ] Unit tests for fares, run dates and booking rules
+
+**Features**
+
+- [ ] Real payment provider in test mode (Razorpay or Stripe) with webhooks
+- [ ] Waiting list and RAC, with automatic upgrade when someone cancels
+- [ ] Automatic seat assignment with berth preference
+- [ ] Email or SMS with the PNR when a booking is confirmed
+- [ ] Email verification, password reset and "log out of all devices"
+- [ ] Cancellation charges and partial refunds
+- [ ] Journeys with a change of train
+- [ ] Admin API to manage trains, routes and fares
+- [ ] Web frontend with a seat map
+
+**Reliability and scale**
+
+- [ ] One request id across all services, with central logs, metrics and alerts
+- [ ] Alerts and a re-send tool for messages in the `.dead` queues
+- [ ] Clean-up job for old outbox events
+- [ ] Circuit breakers for calls between services
+- [ ] Protection against cache stampedes in search
+- [ ] RS256 tokens, so only the user service can create them
+- [ ] Load testing with k6 to find the first bottleneck
+- [ ] Database backups, and several copies of each service
 
 ## Working on one service
 
